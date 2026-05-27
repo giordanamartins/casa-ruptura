@@ -1,0 +1,136 @@
+// Casa Ruptura — Prisma Schema
+// Banco: PostgreSQL (Railway)
+
+generator client {
+  provider = "prisma-client-js"
+  output   = "../generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// ─── Enums ────────────────────────────────────────────────
+
+enum Role {
+  ADMIN
+  RESIDENTE
+  GUEST
+}
+
+enum ModalidadeFinanceira {
+  PERCENTUAL
+  ALUGUEL_FIXO
+}
+
+enum CategoriaServico {
+  TATUAGEM
+  PIERCING
+}
+
+enum TipoEspecial {
+  PADRAO
+  TROCA_RESIDENTE
+  PROC_RAPIDO
+}
+
+enum StatusAgendamento {
+  AGENDADO
+  CONFIRMADO
+  CONCLUIDO
+  CANCELADO
+  FALTOU
+}
+
+enum TipoTransacao {
+  ENTRADA
+  REPASSE
+  ALUGUEL
+  DESPESA
+  AVULSO
+}
+
+enum MetodoPagamento {
+  DINHEIRO
+  PIX
+  CARTAO
+}
+
+// ─── Tabelas ──────────────────────────────────────────────
+
+model ruptura_users {
+  id                    String               @id @default(uuid())
+  nome                  String               @db.VarChar(150)
+  email                 String               @unique @db.VarChar(150)
+  senha_hash            String               @db.VarChar(255)
+  role                  Role
+  modalidade_financeira ModalidadeFinanceira?
+  percentual_studio     Decimal?             @db.Decimal(5, 2) // ex: 30.00 = 30% ao studio
+  aluguel_fixo_mensal   Decimal?             @db.Decimal(10, 2) // apenas RESIDENTE modalidade ALUGUEL_FIXO
+  ativo                 Boolean              @default(true)
+  criado_em             DateTime             @default(now())
+
+  agendamentos  ruptura_appointments[]
+  transacoes    ruptura_transactions[]
+}
+
+model ruptura_clients {
+  id              String    @id @default(uuid())
+  nome            String    @db.VarChar(150)
+  telefone        String?   @db.VarChar(20)
+  email           String?   @db.VarChar(150)
+  data_nascimento DateTime? @db.Date
+  observacoes     String?   @db.Text
+  criado_em       DateTime  @default(now())
+
+  agendamentos ruptura_appointments[]
+}
+
+model ruptura_service_types {
+  id               String           @id @default(uuid())
+  nome             String           @db.VarChar(100)
+  categoria        CategoriaServico
+  tipo_especial    TipoEspecial     @default(PADRAO)
+  duracao_minutos  Int?
+  preco_minimo     Decimal?         @db.Decimal(10, 2) // usado em TROCA_RESIDENTE
+  preco_customizado Decimal?        @db.Decimal(10, 2) // usado em PROC_RAPIDO
+  ativo            Boolean          @default(true)
+
+  agendamentos ruptura_appointments[]
+}
+
+model ruptura_appointments {
+  id               String            @id @default(uuid())
+  client_id        String
+  user_id          String
+  service_type_id  String
+  data_hora        DateTime
+  duracao_minutos  Int?
+  status           StatusAgendamento @default(AGENDADO)
+  valor_cobrado    Decimal?          @db.Decimal(10, 2) // valor pago pelo cliente
+  valor_studio     Decimal?          @db.Decimal(10, 2) // calculado ao concluir
+  valor_profissional Decimal?        @db.Decimal(10, 2) // calculado ao concluir
+  observacoes      String?           @db.Text
+  criado_em        DateTime          @default(now())
+
+  client       ruptura_clients       @relation(fields: [client_id], references: [id])
+  user         ruptura_users         @relation(fields: [user_id], references: [id])
+  service_type ruptura_service_types @relation(fields: [service_type_id], references: [id])
+  transacoes   ruptura_transactions[]
+}
+
+model ruptura_transactions {
+  id             String          @id @default(uuid())
+  appointment_id String?         // null para lançamentos manuais
+  user_id        String?         // profissional envolvido, se houver
+  tipo           TipoTransacao
+  valor          Decimal         @db.Decimal(10, 2)
+  descricao      String?         @db.VarChar(255)
+  metodo_pagamento MetodoPagamento?
+  pago           Boolean         @default(false)
+  data           DateTime        @db.Date
+  criado_em      DateTime        @default(now())
+
+  agendamento ruptura_appointments? @relation(fields: [appointment_id], references: [id])
+  user        ruptura_users?        @relation(fields: [user_id], references: [id])
+}
